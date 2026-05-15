@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 云养睫角守宫 - 极客拟真版</title>
+    <!-- 引入 Tailwind CSS 库 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 FontAwesome 图标库 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #05070c; color: #f8fafc; overflow: hidden; user-select: none; font-family: 'PingFang SC', -apple-system, sans-serif; }
+        
+        /* 极致毛玻璃玻璃态 */
+        .glass-panel { background: rgba(10, 15, 30, 0.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+        .glass-btn { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06); transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+        .glass-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.2); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2); }
+        .glass-btn:active { transform: translateY(0); }
+
+        /* 3D 缸体：透视 + 可旋转内景 */
+        .tank-container {
+            perspective: 1100px;
+            perspective-origin: 50% 42%;
+            position: relative;
+            width: 350px;
+            height: 500px;
+            margin: 0 auto;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.1);
+            transform-style: preserve-3d;
+        }
+        .tank-scene {
+            position: absolute;
+            inset: 0;
+            transform-style: preserve-3d;
+            transform-origin: 50% 50%;
+            transition: transform 1.15s cubic-bezier(0.25, 0.8, 0.25, 1);
+            will-change: transform;
+        }
+        .room-pivot {
+            position: absolute;
+            inset: 0;
+            transform-style: preserve-3d;
+        }
+        /* 缸内六面体近似：后墙 + 左右侧板 + 前玻璃层 */
+        .room-face {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform-style: preserve-3d;
+            backface-visibility: hidden;
+            box-shadow: inset 0 0 80px rgba(0,0,0,0.45);
+        }
+        .room-back {
+            width: 520px;
+            height: 640px;
+            margin: -320px 0 0 -260px;
+            transform: translateZ(-168px);
+            z-index: 5;
+            background-size: cover;
+            background-position: center;
+            transition: filter 0.8s ease;
+        }
+        /* 从缸体后方绕过来时看到的「内侧暗景」（与后墙同位，法线相反） */
+        .room-back-rear {
+            width: 520px;
+            height: 640px;
+            margin: -320px 0 0 -260px;
+            transform: translateZ(-168px) rotateY(180deg);
+            z-index: 4;
+            background:
+                radial-gradient(ellipse 70% 45% at 50% 35%, rgba(25, 55, 40, 0.35), transparent 60%),
+                linear-gradient(165deg, #05080c 0%, #0f1418 35%, #0a1210 70%, #060a0a 100%);
+            border: 1px solid rgba(0,0,0,0.5);
+        }
+        .room-left {
+            width: 336px;
+            height: 540px;
+            margin: -270px 0 0 -168px;
+            transform: rotateY(-90deg) translateZ(175px);
+            z-index: 3;
+            background:
+                linear-gradient(105deg, rgba(0,0,0,0.55) 0%, rgba(35, 28, 20, 0.9) 22%, #2a2218 50%, #1a1510 100%),
+                repeating-linear-gradient(0deg, transparent, transparent 6px, rgba(0,0,0,0.12) 6px, rgba(0,0,0,0.12) 7px);
+        }
+        .room-right {
+            width: 336px;
+            height: 540px;
+            margin: -270px 0 0 -168px;
+            transform: rotateY(90deg) translateZ(175px);
+            z-index: 3;
+            background:
+                linear-gradient(-105deg, rgba(0,0,0,0.55) 0%, rgba(32, 26, 18, 0.92) 22%, #261f16 50%, #14100c 100%),
+                repeating-linear-gradient(0deg, transparent, transparent 7px, rgba(0,0,0,0.1) 7px, rgba(0,0,0,0.1) 8px);
+        }
+        .doors-3d {
+            position: absolute;
+            inset: 0;
+            transform: translateZ(174px);
+            transform-style: preserve-3d;
+            z-index: 40;
+            pointer-events: none;
+        }
+        .doors-3d .door-left,
+        .doors-3d .door-right { pointer-events: auto; }
+
+        .door-left, .door-right {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            width: 50%;
+            transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(255,255,255,0.25);
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(2px);
+        }
+        .door-left { left: 0; transform-origin: left center; border-right: 2px solid rgba(255,255,255,0.35); border-radius: 20px 0 0 20px; }
+        .door-right { right: 0; transform-origin: right center; border-left: 2px solid rgba(0,0,0,0.4); border-radius: 0 20px 20px 0; }
+
+        .is-open .door-left { transform: rotateY(-115deg); }
+        .is-open .door-right { transform: rotateY(115deg); }
+
+        /* 雨林后墙（原 layer-bg） */
+        .layer-bg { filter: brightness(0.35) contrast(1.15); }
+        /* 缸内纵深：中层与前景分层 */
+        #poop-layer { transform: translateZ(-50px); transform-style: preserve-3d; }
+        #tongue-svg { transform: translateZ(10px); transform-style: preserve-3d; }
+        #condensation-canvas { transform: translateZ(14px); transform-style: preserve-3d; }
+        /* 门锁固定在缸体正面底部，不参与 doors-3d 的透视位移，避免错位 */
+        .tank-lock-wrap {
+            position: absolute;
+            left: 50%;
+            bottom: 14px;
+            transform: translateX(-50%);
+            z-index: 100;
+            pointer-events: auto;
+        }
+        #lock-btn { pointer-events: auto; }
+        .view-back:not(.stuck-shed) .layer-gecko {
+            filter: brightness(0.4) contrast(1.06);
+            opacity: 0.88;
+        }
+        
+        /* 守宫物理动画外框 */
+        .gecko-wrapper { 
+            position: absolute; 
+            width: 110px; height: 220px; /* 根据头朝上的长条形比例定制尺寸 */
+            transition: top 0.4s cubic-bezier(0.25, 1, 0.5, 1), left 0.4s cubic-bezier(0.25, 1, 0.5, 1), transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); 
+            z-index: 20; 
+            transform-origin: center center;
+            transform-style: preserve-3d;
+        }
+        
+        /* 守宫腹部呼吸动效 + 爬行身体摆动 */
+        @keyframes gecko-idle {
+            0%, 100% { transform: scale(1, 1) translate(-50%, -50%); }
+            50% { transform: scale(1.02, 0.98) translate(-50%, -50%); }
+        }
+        @keyframes gecko-wiggle {
+            0%, 100% { transform: scale(1, 1) translate(-50%, -50%) rotate(0deg); }
+            25% { transform: scale(1, 1) translate(-50%, -50%) rotate(-3deg); }
+            75% { transform: scale(1, 1) translate(-50%, -50%) rotate(3deg); }
+        }
+        .layer-gecko { 
+            position: absolute; top: 50%; left: 50%; width: 100%; height: 100%;
+            transform: translate(-50%, -50%);
+            animation: gecko-idle 2.5s infinite ease-in-out;
+            pointer-events: none;
+        }
+        /* 扑食准备时的疯狂抖臀/尾巴摆动 */
+        .wiggling .layer-gecko {
+            animation: gecko-wiggle 0.15s infinite ease-in-out;
+        }
+
+        /* 卡皮：灰白蜕皮滤镜 */
+        .stuck-shed .layer-gecko {
+            filter: grayscale(0.75) brightness(1.35) contrast(0.85) sepia(0.15);
+            animation: none;
+        }
+        .stuck-shed::after {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, rgba(230, 230, 225, 0.35), rgba(200, 200, 195, 0.2));
+            pointer-events: none;
+            z-index: 2;
+        }
+        .gecko-wrapper.wipe-ready {
+            cursor: crosshair;
+            z-index: 45;
+        }
+        .gecko-wrapper.wipe-ready .layer-gecko {
+            pointer-events: auto;
+        }
+        .gecko-wrapper.wiping::after {
+            box-shadow: 0 0 18px rgba(147, 197, 253, 0.45);
+        }
+
+        /* 时间加速按钮激活态 */
+        .time-accel-active {
+            background: rgba(251, 191, 36, 0.15) !important;
+            border-color: rgba(251, 191, 36, 0.45) !important;
+            box-shadow: 0 0 16px rgba(251, 191, 36, 0.25);
+        }
+
+        /* 真实的排泄物（黑褐色粪便 + 头部白色尿酸） */
+        .real-poop { width: 16px; height: 7px; background: linear-gradient(to right, #241a13, #150f0b); border-radius: 6px; position: relative; box-shadow: 2px 2px 4px rgba(0,0,0,0.7); }
+        .real-poop::after { content: ''; position: absolute; right: -1px; top: 1.5px; width: 5px; height: 4px; background: #e2e8f0; border-radius: 50%; box-shadow: inset -1px -1px 2px rgba(0,0,0,0.1); }
+
+        /* 镊子夹起蟋蟀下落动画 */
+        @keyframes tweezers-fall {
+            0% { top: -80px; opacity: 1; }
+            80% { top: 60%; opacity: 1; }
+            100% { top: 60%; opacity: 0; }
+        }
+        .tweezers-container { position: absolute; left: 45%; z-index: 25; animation: tweezers-fall 1s forwards cubic-bezier(0.25, 1, 0.5, 1); }
+
+        /* 微信小程序风格滑动指示/日历卡片 */
+        .glass-tag { background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.2); }
+        
+        #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(59, 130, 246, 0.4); padding: 12px 24px; border-radius: 30px; font-weight: bold; z-index: 100; opacity: 0; transition: opacity 0.3s; pointer-events: none; backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center h-screen w-screen relative">
+
+    <div id="toast">提示信息</div>
+    
+    <!-- 顶部状态小浮标 -->
+    <div id="status-banner" class="absolute top-4 right-4 glass-panel px-4 py-2 rounded-full text-xs font-bold text-blue-300 shadow-lg z-50">
+        <i class="fa-solid fa-moon mr-1"></i> 夜间活跃期 (Fire Up!)
+    </div>
+
+    <!-- 顶部守宫信息栏 -->
+    <div class="glass-panel px-8 py-3.5 rounded-full flex gap-8 text-sm mb-6 font-medium shadow-2xl z-50">
+        <div><i class="fa-solid fa-paw text-blue-400 mr-2"></i>麦麦</div>
+        <div><i class="fa-solid fa-venus text-pink-400 mr-2"></i>雌性</div>
+        <div><i class="fa-solid fa-hourglass-half text-green-400 mr-2"></i>6个月</div>
+        <div class="flex items-center"><i class="fa-solid fa-palette text-orange-400 mr-2"></i>火焰小丑</div>
+    </div>
+
+    <!-- 核心区 -->
+    <div class="flex items-center justify-center gap-6 w-full max-w-5xl px-4">
+        
+        <!-- 左面板：环境指数 -->
+        <div class="flex flex-col gap-4 z-50">
+            <div class="glass-panel p-4 rounded-2xl flex flex-col items-center w-28 border border-white/5">
+                <i class="fa-solid fa-temperature-three-quarters text-red-400 text-2xl mb-2"></i>
+                <span class="text-[10px] text-gray-400 uppercase tracking-wider">温度</span>
+                <span class="text-xl font-extrabold tracking-tight">25.4°C</span>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl flex flex-col items-center w-28 border border-white/5">
+                <i class="fa-solid fa-droplet text-blue-400 text-2xl mb-2"></i>
+                <span class="text-[10px] text-gray-400 uppercase tracking-wider">湿度</span>
+                <span class="text-xl font-extrabold tracking-tight" id="humidity-val">60%</span>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl flex flex-col items-center w-28 border border-white/5">
+                <i class="fa-regular fa-clock text-gray-300 text-2xl mb-2"></i>
+                <span class="text-[10px] text-gray-400 uppercase tracking-wider">时间</span>
+                <span class="text-lg font-bold tracking-tight" id="clock">--:--</span>
+            </div>
+        </div>
+
+        <!-- 中面板：3D 仿真生态缸 -->
+        <div id="tank" class="tank-container shadow-[0_0_50px_rgba(0,0,0,0.8)] bg-[#04060a]">
+            <div id="tank-scene" class="tank-scene" style="transform: rotateY(0deg) translateZ(0px);">
+                <div class="room-pivot">
+                    <div class="room-face room-left" aria-hidden="true"></div>
+                    <div class="room-face room-right" aria-hidden="true"></div>
+                    <div id="bg-layer" class="room-face room-back layer-bg"></div>
+                    <div class="room-face room-back-rear" aria-hidden="true"></div>
+
+                    <div id="poop-layer" class="absolute bottom-6 w-full flex justify-around px-8 z-15 flex-wrap gap-3"></div>
+
+                    <svg id="tongue-svg" class="absolute inset-0 w-full h-full pointer-events-none z-30">
+                        <path id="tongue-path-base" d="" fill="none" stroke="#f472b6" stroke-width="8" stroke-linecap="round" />
+                        <path id="tongue-path-shine" d="" fill="none" stroke="#fbcfe8" stroke-width="2.5" stroke-linecap="round" />
+                    </svg>
+
+                    <canvas id="condensation-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-35"></canvas>
+
+                    <div id="gecko-wrapper" class="gecko-wrapper" style="top: 50%; left: 50%;">
+                        <img id="gecko" class="layer-gecko" 
+                             src="shougong.png" 
+                             alt="睫角守宫">
+                    </div>
+
+                    <div class="doors-3d">
+                        <div class="door-left"></div>
+                        <div class="door-right"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="tank-lock-wrap">
+                <div id="lock-btn" class="bg-slate-900/95 border border-slate-700/80 rounded-full w-10 h-10 flex items-center justify-center cursor-pointer hover:bg-slate-800 transition duration-300 shadow-xl" onclick="toggleLock()" role="button" tabindex="0" aria-label="玻璃门锁">
+                    <i id="lock-icon" class="fa-solid fa-lock text-slate-300 text-xs"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右面板：健康度与视角控制 -->
+        <div class="flex flex-col gap-4 z-50">
+            <div class="glass-panel p-4 rounded-2xl flex flex-col items-center w-28 mb-4 border border-white/5">
+                <i class="fa-solid fa-apple-whole text-orange-400 text-2xl mb-2"></i>
+                <span class="text-[10px] text-gray-400 uppercase tracking-wider">饱食度</span>
+                <span class="text-xl font-extrabold text-orange-300 tracking-tight" id="satiety-val">50</span>
+            </div>
+            <button class="glass-btn p-4 rounded-2xl flex flex-col items-center w-28 cursor-pointer" onclick="showToast('造景商城开发中...')">
+                <i class="fa-solid fa-seedling text-green-400 text-2xl mb-2"></i>
+                <span class="text-xs font-semibold">布置环境</span>
+            </button>
+            <button class="glass-btn p-4 rounded-2xl flex flex-col items-center w-28 cursor-pointer text-emerald-300" onclick="changeView()">
+                <i class="fa-solid fa-panorama text-2xl mb-2"></i>
+                <span class="text-xs font-semibold" id="view-text">正面视角</span>
+            </button>
+        </div>
+
+    </div>
+
+    <!-- 底部功能栏：同宽同高 -->
+    <div class="flex gap-4 mt-8 z-50 items-stretch">
+        <button class="glass-btn px-7 py-4 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer w-24 shrink-0 min-h-[88px]" onclick="toggleLight()">
+            <i class="fa-regular fa-lightbulb text-2xl text-yellow-300" id="light-icon"></i>
+            <span class="text-xs font-semibold">开关灯</span>
+        </button>
+        <button class="glass-btn px-7 py-4 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer w-24 shrink-0 min-h-[88px]" onclick="sprayWater()">
+            <i class="fa-solid fa-cloud-showers-water text-2xl text-blue-400"></i>
+            <span class="text-xs font-semibold">喷水</span>
+        </button>
+        <button class="glass-btn px-7 py-4 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer w-24 shrink-0 min-h-[88px]" onclick="cleanTank()">
+            <i class="fa-solid fa-broom text-2xl text-slate-300" aria-hidden="true"></i>
+            <span class="text-xs font-semibold">清理</span>
+        </button>
+        <button id="time-accel-btn" class="glass-btn px-7 py-4 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer w-24 shrink-0 min-h-[88px]" onclick="toggleTimeAccel()">
+            <i class="fa-solid fa-forward-fast text-2xl text-amber-400" id="time-accel-icon"></i>
+            <span class="text-xs font-semibold">时间加速</span>
+        </button>
+        <div class="relative group w-24 shrink-0 flex flex-col min-h-[88px]">
+            <button class="glass-btn px-7 py-4 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer w-full flex-1 min-h-0" onclick="checkLock('feed-menu')">
+                <span class="text-2xl leading-none select-none" aria-hidden="true">🦗</span>
+                <span class="text-xs font-semibold">喂食</span>
+            </button>
+            <!-- 喂食下拉 -->
+            <div id="feed-menu" class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-3 glass-panel rounded-xl p-2.5 hidden flex-col gap-2 w-36 shadow-2xl border border-white/10 z-50">
+                <button class="bg-slate-800/90 hover:bg-slate-700 py-2.5 rounded-lg text-xs text-white font-medium" onclick="feed('cricket')">🥢 夹蟋蟀</button>
+                <button class="bg-slate-800/90 hover:bg-slate-700 py-2.5 rounded-lg text-xs text-white font-medium" onclick="feed('diet')">🥄 喂果泥</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ======================== 全局数据状态 ========================
+        let isLocked = true;
+        let isLightOn = false;
+        let isActiveTime = false; // 由当前系统时间决定是否夜间活跃
+        let humidity = 60;
+        let satiety = 50;
+        let poopCount = 0;
+        let currentView = 0; // 0正面, 1侧面, 2背面
+
+        // 守宫AI行动逻辑参数
+        let currentX = 50; // 百分比
+        let currentY = 50; // 百分比
+        let targetX = 50;
+        let targetY = 50;
+        let scaleMulti = 0.95; // 呼吸缩放大小
+        let targetAngle = 0;   // 目标旋转角度
+        let currentAngle = 0;  // 当前旋转角度
+        let isEating = false;  // 进食锁（吃饭时禁止自主乱爬）
+        let activeScale = 0.95;// 根据作息决定的基本比例（夜晚活跃大，白天休息小）
+
+        // 蜕皮 / 卡皮机制
+        let isTimeAccel = false;
+        let accelDays = 0;           // 加速流逝的模拟天数
+        let isStuckShed = false;       // 是否卡皮
+        let canWipeShed = false;       // 湿度达标后可擦拭
+        let shedSwipeDistance = 0;     // 累计擦拭距离
+        let isWiping = false;
+        let lastWipeX = 0, lastWipeY = 0;
+        let lastWipeProgressToast = 0;
+        const SHED_DAYS_THRESHOLD = 14;    // 加速流逝多少天后可能卡皮
+        const HUMIDITY_SHED_TRIGGER = 50;  // 触发卡皮的湿度上限
+        const HUMIDITY_WIPE_REQUIRED = 80; // 擦拭所需湿度
+        const WIPE_DISTANCE_REQUIRED = 280; // 所需擦拭总距离（像素）
+
+        // 获取 DOM 元素
+        const tank = document.getElementById('tank');
+        const tankScene = document.getElementById('tank-scene');
+        const lockIcon = document.getElementById('lock-icon');
+        const bgLayer = document.getElementById('bg-layer');
+        const geckoWrapper = document.getElementById('gecko-wrapper');
+        const statusBanner = document.getElementById('status-banner');
+        const timeAccelBtn = document.getElementById('time-accel-btn');
+        const condCanvas = document.getElementById('condensation-canvas');
+        const ctx = condCanvas.getContext('2d');
+        const tonguePathBase = document.getElementById('tongue-path-base');
+        const tonguePathShine = document.getElementById('tongue-path-shine');
+
+        // 背景：优先本地 bg.jpg，失败再用网络图（避免离线或外链失效）
+        const BG_FALLBACK = "url('https://images.unsplash.com/photo-1590166299104-1b03cd713837?q=80&w=800&auto=format&fit=crop')";
+        const GECKO_FALLBACK = 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Rhacodactylus_ciliatus.jpg/400px-Rhacodactylus_ciliatus.jpg';
+        (function initTankMedia() {
+            const bgProbe = new Image();
+            bgProbe.onload = () => { bgLayer.style.backgroundImage = "url('bg.jpg')"; };
+            bgProbe.onerror = () => { bgLayer.style.backgroundImage = BG_FALLBACK; };
+            bgProbe.src = 'bg.jpg';
+
+            const geckoEl = document.getElementById('gecko');
+            geckoEl.addEventListener('error', function onGeckoErr() {
+                geckoEl.removeEventListener('error', onGeckoErr);
+                if (String(geckoEl.src).indexOf('wikimedia') === -1) geckoEl.src = GECKO_FALLBACK;
+            });
+        })();
+
+        // ======================== HTML5 Canvas：关门玻璃挂珠/水痕 vs 开门短暂细雾 ========================
+        let fogOpacity = 0;           // 仅关门：玻璃内侧雾气
+        let openMistOpacity = 0;    // 仅开门喷水：约 1 秒内消散
+        let droplets = [];
+
+        function resizeCanvas() {
+            condCanvas.width = tank.offsetWidth;
+            condCanvas.height = tank.offsetHeight;
+        }
+        window.addEventListener('load', resizeCanvas);
+
+        function clearGlassCondensation() {
+            droplets.length = 0;
+            fogOpacity = 0;
+        }
+
+        class WaterDroplet {
+            constructor(x, y, r, opts = {}) {
+                this.x = x;
+                this.y = y;
+                this.r = r;
+                this.isRunner = !!opts.isRunner;
+                this.birth = performance.now();
+                this.lifeMs = opts.lifeMs != null ? opts.lifeMs : (4500 + Math.random() * 3500);
+                this.speed = this.isRunner ? (Math.random() * 0.75 + 0.38) : 0;
+                this.path = [{ x, y }];
+            }
+            update() {
+                if (this.isRunner) {
+                    this.y += this.speed;
+                    this.x += Math.sin(this.y / 72) * 0.1;
+                    this.path.push({ x: this.x, y: this.y });
+                    if (this.path.length > 160) this.path.shift();
+                }
+            }
+            isDead(now) {
+                return now - this.birth > this.lifeMs || this.y > condCanvas.height + 24;
+            }
+            fadeAlpha(now) {
+                const t = (now - this.birth) / this.lifeMs;
+                return Math.max(0, Math.min(1, 1 - t * 0.95));
+            }
+        }
+
+        function drawCondensation() {
+            const w = condCanvas.width;
+            const h = condCanvas.height;
+            const now = performance.now();
+            ctx.clearRect(0, 0, w, h);
+
+            if (openMistOpacity > 0) {
+                openMistOpacity = Math.max(0, openMistOpacity - 0.006);
+                const o = openMistOpacity;
+                ctx.save();
+                ctx.fillStyle = `rgba(210, 236, 248, ${o * 0.11})`;
+                ctx.fillRect(0, 0, w, h);
+                for (let i = 0; i < 55; i++) {
+                    const px = Math.random() * w;
+                    const py = Math.random() * h;
+                    const rr = Math.random() * 2.2 + 0.25;
+                    ctx.fillStyle = `rgba(225, 242, 255, ${o * 0.06 * Math.random()})`;
+                    ctx.beginPath();
+                    ctx.arc(px, py, rr, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            if (!isLocked) return;
+
+            for (let i = droplets.length - 1; i >= 0; i--) {
+                const d = droplets[i];
+                d.update();
+                if (d.isDead(now)) droplets.splice(i, 1);
+            }
+
+            if (fogOpacity <= 0 && droplets.length === 0) return;
+
+            if (fogOpacity > 0) {
+                ctx.save();
+                ctx.fillStyle = `rgba(224, 242, 254, ${fogOpacity * 0.18})`;
+                ctx.fillRect(0, 0, w, h);
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.lineWidth = 11;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = 'rgba(0,0,0,1)';
+                droplets.forEach(d => {
+                    if (d.isRunner && d.path.length > 1) {
+                        ctx.beginPath();
+                        ctx.moveTo(d.path[0].x, d.path[0].y);
+                        for (const p of d.path) ctx.lineTo(p.x, p.y);
+                        ctx.stroke();
+                    }
+                });
+                ctx.restore();
+            }
+
+            droplets.forEach(d => {
+                if (!d.isRunner || d.path.length < 2) return;
+                const fade = d.fadeAlpha(now);
+                ctx.save();
+                ctx.strokeStyle = `rgba(236, 250, 255, ${0.052 * fade})`;
+                ctx.lineWidth = 2;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(d.path[0].x, d.path[0].y);
+                for (let i = 1; i < d.path.length; i++) ctx.lineTo(d.path[i].x, d.path[i].y);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            droplets.forEach(d => {
+                const fade = d.fadeAlpha(now);
+                ctx.save();
+                ctx.globalAlpha = fade;
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+                ctx.shadowBlur = 5;
+                ctx.shadowOffsetY = 2;
+                ctx.beginPath();
+                ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+                ctx.fill();
+                ctx.shadowColor = 'transparent';
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(d.x - d.r / 2.5, d.y - d.r / 2.5, d.r / 4, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.fill();
+                ctx.restore();
+            });
+
+            if (fogOpacity > 0) fogOpacity = Math.max(0, fogOpacity - 0.00045);
+        }
+
+        // ======================== 全景 2.5D 生态控制与时钟 ========================
+        function checkTime() {
+            const now = new Date();
+            const h = now.getHours(); const m = now.getMinutes();
+            document.getElementById('clock').innerText = h.toString().padStart(2,'0') + ':' + m.toString().padStart(2,'0');
+            
+            // 18:00 - 次日 08:00 为夜行活跃期
+            const newIsActive = (h >= 18 || h < 8);
+            if (newIsActive !== isActiveTime) {
+                isActiveTime = newIsActive;
+                activeScale = isActiveTime ? 1.05 : 0.85; // 活跃时放大代表昂首，休息时缩回身子
+                if(isActiveTime) {
+                    statusBanner.innerHTML = `<i class="fa-solid fa-moon text-blue-400 mr-1"></i> 夜间活跃期 (Fire Up!)`;
+                    statusBanner.classList.replace('text-gray-300', 'text-blue-300');
+                } else {
+                    statusBanner.innerHTML = `<i class="fa-solid fa-sun text-yellow-400 mr-1"></i> 日间休息期`;
+                    statusBanner.classList.replace('text-blue-300', 'text-gray-300');
+                }
+            }
+        }
+        checkTime(); setInterval(checkTime, 1000);
+
+        // 时间加速：每 0.5 秒流逝 1 模拟天，湿度自然下降
+        setInterval(() => {
+            if (!isTimeAccel || isStuckShed) return;
+            accelDays += 1;
+            humidity = Math.max(20, humidity - 3);
+            document.getElementById('humidity-val').innerText = humidity + '%';
+            if (humidity < HUMIDITY_SHED_TRIGGER) {
+                document.getElementById('humidity-val').classList.add('text-red-400');
+            } else {
+                document.getElementById('humidity-val').classList.remove('text-red-400');
+            }
+            if (accelDays >= SHED_DAYS_THRESHOLD && humidity < HUMIDITY_SHED_TRIGGER) {
+                triggerStuckShed();
+            }
+        }, 500);
+
+        // ======================== SVG 舌头：局部坐标 → 缸内坐标（随位置/旋转/缩放实时） ========================
+        // 嘴在守宫外框内的偏移（像素）：以框中心为原点，x 右、y 下；头朝上时鼻尖 y 为负。可按 shougong.png 微调。
+        const MOUTH_LOCAL = { x: 5, y: -86 };
+
+        let tongueActive = false;
+        let tongueTimer = 0;
+        let tongueDuration = 30;
+        let tongueMode = 'strike';
+        let tongueTarget = { x: 0, y: 0 };
+        let tongueMaxLength = 22;
+        /** 弹射舌尖相对嘴的最大伸出距离（缸内像素，与缩放无关的小段） */
+        const TONGUE_STRIKE_MAX_PX = 24;
+
+        function getGeckoVisualScale() {
+            const r = geckoWrapper.getBoundingClientRect();
+            const ow = Math.max(1, geckoWrapper.offsetWidth);
+            const oh = Math.max(1, geckoWrapper.offsetHeight);
+            return (r.width / ow + r.height / oh) / 2;
+        }
+
+        /** 守宫外框「未旋转前」的局部偏移 (px) → 缸内 #tank 坐标系像素（与 #tongue-svg 一致） */
+        function geckoLocalToTankPx(localX, localY) {
+            const tankRect = tank.getBoundingClientRect();
+            const r = geckoWrapper.getBoundingClientRect();
+            const cx = (r.left + r.right) / 2;
+            const cy = (r.top + r.bottom) / 2;
+            const sc = getGeckoVisualScale();
+            const lx = localX * sc;
+            const ly = localY * sc;
+            const rad = currentAngle * Math.PI / 180;
+            const wx = cx + lx * Math.cos(rad) - ly * Math.sin(rad);
+            const wy = cy + lx * Math.sin(rad) + ly * Math.cos(rad);
+            return {
+                x: wx - tankRect.left,
+                y: wy - tankRect.top
+            };
+        }
+
+        function getGeckoMouthInTank() {
+            const mouth = geckoLocalToTankPx(MOUTH_LOCAL.x, MOUTH_LOCAL.y);
+            const center = geckoLocalToTankPx(0, 0);
+            const forwardAngle = Math.atan2(mouth.y - center.y, mouth.x - center.x);
+            return {
+                x: mouth.x,
+                y: mouth.y,
+                forwardAngle,
+                centerX: center.x,
+                centerY: center.y
+            };
+        }
+
+        /** 眼部目标点：相对头朝向左右略张，距离随缩放变化 */
+        function getEyeTargetInTank(isLeft) {
+            const m = getGeckoMouthInTank();
+            const sc = getGeckoVisualScale();
+            const dist = 46 * sc;
+            const spread = (isLeft ? -1 : 1) * 0.21;
+            const ang = m.forwardAngle + spread;
+            return {
+                x: m.centerX + Math.cos(ang) * dist,
+                y: m.centerY + Math.sin(ang) * dist
+            };
+        }
+
+        function shootTongue(targetX, targetY, duration = 30) {
+            if (tongueActive) return;
+            tongueMode = 'strike';
+            tongueTarget = { x: targetX, y: targetY };
+            tongueDuration = duration;
+            tongueTimer = 0;
+            tongueActive = true;
+        }
+
+        function startLicking(duration = 210, maxLength = 22) {
+            if (tongueActive) return;
+            tongueMode = 'lick';
+            tongueDuration = duration;
+            tongueMaxLength = maxLength;
+            tongueTimer = 0;
+            tongueActive = true;
+        }
+
+        function drawTongue() {
+            if (!tongueActive) {
+                tonguePathBase.setAttribute('d', '');
+                tonguePathShine.setAttribute('d', '');
+                return;
+            }
+
+            tongueTimer++;
+            const progress = tongueTimer / tongueDuration;
+            const mouth = getGeckoMouthInTank();
+            const mouthX = mouth.x;
+            const mouthY = mouth.y;
+            const fwd = mouth.forwardAngle;
+            const perp = fwd + Math.PI / 2;
+            const sc = getGeckoVisualScale();
+
+            let tipX, tipY, curlPower;
+
+            if (tongueMode === 'lick') {
+                const cycles = 2.5;
+                const phase = progress * cycles * Math.PI * 2;
+                const extend = (Math.sin(phase) + 1) / 2;
+                const fadeIn = Math.min(1, progress / 0.12);
+                const fadeOut = progress > 0.88 ? (1 - progress) / 0.12 : 1;
+                const envelope = fadeIn * fadeOut;
+                const length = tongueMaxLength * sc * extend * envelope;
+                const sideWave = Math.sin(phase * 1.35) * 1.8 * envelope;
+
+                tipX = mouthX + Math.cos(fwd) * length + Math.cos(perp) * sideWave;
+                tipY = mouthY + Math.sin(fwd) * length + Math.sin(perp) * sideWave;
+                curlPower = 4 * extend;
+            } else {
+                const t = Math.sin(progress * Math.PI);
+                let tx = tongueTarget.x;
+                let ty = tongueTarget.y;
+                const dx0 = tx - mouthX;
+                const dy0 = ty - mouthY;
+                const len0 = Math.hypot(dx0, dy0) || 1;
+                const cap = TONGUE_STRIKE_MAX_PX * Math.max(0.85, sc);
+                if (len0 > cap) {
+                    tx = mouthX + (dx0 / len0) * cap;
+                    ty = mouthY + (dy0 / len0) * cap;
+                }
+                tipX = mouthX + (tx - mouthX) * t;
+                tipY = mouthY + (ty - mouthY) * t;
+                curlPower = Math.min(10, 12 * t);
+            }
+
+            const midX = (mouthX + tipX) / 2;
+            const midY = (mouthY + tipY) / 2;
+            const dx = tipX - mouthX;
+            const dy = tipY - mouthY;
+            const len = Math.sqrt(dx * dx + dy * dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+            const ctrlX = midX + nx * curlPower;
+            const ctrlY = midY + ny * curlPower;
+
+            const dStr = `M ${mouthX} ${mouthY} Q ${ctrlX} ${ctrlY} ${tipX} ${tipY}`;
+            tonguePathBase.setAttribute('d', dStr);
+            tonguePathShine.setAttribute('d', dStr);
+
+            if (tongueTimer >= tongueDuration) tongueActive = false;
+        }
+
+        // 定期眼部清理行为 (经典睫角守宫习性：舔舐大眼睛)
+        setInterval(() => {
+            if (isEating || tongueActive) return;
+            if (Math.random() > 0.4) return;
+
+            const isLeftEye = Math.random() > 0.5;
+            const eyePt = getEyeTargetInTank(isLeftEye);
+
+            showToast(isLeftEye ? "👀 麦麦正在用舌头清理左眼..." : "👀 麦麦正在用舌头清理右眼...");
+            shootTongue(eyePt.x, eyePt.y, 34);
+        }, 15000);
+
+        // ======================== 主循环动画渲染引擎 ========================
+        let lastBreatheTime = 0;
+        function mainLoop(timestamp) {
+            // 1. 守宫呼吸动画（translateZ 把守宫置于缸内纵深中，配合 3D 视角旋转）
+            scaleMulti = activeScale + Math.sin(timestamp / 350) * 0.02;
+            const geckoZ = geckoWrapper.classList.contains('view-back') ? 22 : 38;
+            geckoWrapper.style.transform = `translate(-50%, -50%) translateZ(${geckoZ}px) rotate(${currentAngle}deg) scale(${scaleMulti})`;
+
+            // 2. 物理水珠与气雾渲染
+            drawCondensation();
+
+            // 3. 动态贝塞尔曲线舌头绘制
+            drawTongue();
+
+            requestAnimationFrame(mainLoop);
+        }
+        requestAnimationFrame(mainLoop);
+
+        // ======================== AI 自主行为引擎 (爆冲与急停) ========================
+        function moveGeckoTo(targetPercentX, targetPercentY) {
+            // 计算位移与朝向
+            const cx = (condCanvas.width * currentX) / 100;
+            const cy = (condCanvas.height * currentY) / 100;
+            const tx = (condCanvas.width * targetPercentX) / 100;
+            const ty = (condCanvas.height * targetPercentY) / 100;
+
+            const dx = tx - cx;
+            const dy = ty - cy;
+            
+            if (Math.sqrt(dx*dx + dy*dy) > 10) {
+                // 角度解算：頭部朝向右上角 75 度，進行校正
+                let angle = Math.atan2(dy, dx) * (180 / Math.PI);
+                targetAngle = angle + 75;
+                currentAngle = targetAngle; // 瞬时对准
+            }
+
+            // 爆冲平滑
+            geckoWrapper.style.left = `${targetPercentX}%`;
+            geckoWrapper.style.top = `${targetPercentY}%`;
+
+            currentX = targetPercentX;
+            currentY = targetPercentY;
+        }
+
+        // 定时巡逻：只在夜晚活跃爬行，白天大部分时间发呆睡觉
+        setInterval(() => {
+            if (isEating || tongueActive) return;
+            if (!isActiveTime && Math.random() > 0.15) return; // 白天只有15%微动概率
+
+            // 模拟突然爆冲移动
+            const nextX = Math.floor(Math.random() * 55) + 20;
+            const nextY = Math.floor(Math.random() * 55) + 20;
+            moveGeckoTo(nextX, nextY);
+        }, 5000);
+
+        // ======================== 核心操作交互系统 ========================
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg; toast.style.opacity = 1;
+            setTimeout(() => toast.style.opacity = 0, 2500);
+        }
+
+        function toggleLock() {
+            isLocked = !isLocked;
+            if(isLocked) {
+                tank.classList.remove('is-open');
+                lockIcon.className = "fa-solid fa-lock text-slate-300 text-xs";
+                showToast("生态缸玻璃门已安全锁闭 🔒");
+                document.getElementById('feed-menu').classList.add('hidden');
+                openMistOpacity = 0;
+            } else {
+                tank.classList.add('is-open');
+                lockIcon.className = "fa-solid fa-unlock text-green-400 text-xs";
+                showToast("玻璃门已滑开，可以伸手互动了 🔓");
+                clearGlassCondensation();
+                openMistOpacity = 0;
+            }
+        }
+
+        function checkLock(action) {
+            if(isLocked) { showToast("⚠️ 门被锁住了！请先点击底部正中的锁扣滑开玻璃门。"); return false; }
+            if(action === 'feed-menu' || action === 'feed') {
+                if(isStuckShed) { showToast("🦎 麦麦正在卡皮！食欲全无，请先加湿并帮助蜕皮。"); return false; }
+                if(action === 'feed-menu') document.getElementById('feed-menu').classList.toggle('hidden');
+            }
+            return true;
+        }
+
+        function toggleTimeAccel() {
+            if (isStuckShed) {
+                showToast("⚠️ 麦麦卡皮中，请先处理蜕皮再加速时间。");
+                return;
+            }
+            isTimeAccel = !isTimeAccel;
+            timeAccelBtn.classList.toggle('time-accel-active', isTimeAccel);
+            if (isTimeAccel) {
+                showToast("⏩ 时间加速中… 注意监控湿度，过低易卡皮！");
+            } else {
+                showToast("⏸️ 时间加速已暂停");
+            }
+        }
+
+        function triggerStuckShed() {
+            if (isStuckShed) return;
+            isStuckShed = true;
+            isTimeAccel = false;
+            canWipeShed = false;
+            shedSwipeDistance = 0;
+            lastWipeProgressToast = 0;
+            timeAccelBtn.classList.remove('time-accel-active');
+            geckoWrapper.classList.add('stuck-shed');
+            geckoWrapper.classList.remove('wipe-ready', 'wiping');
+            statusBanner.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i> 卡皮警告！湿度不足`;
+            statusBanner.className = "absolute top-4 right-4 glass-panel px-4 py-2 rounded-full text-xs font-bold text-amber-300 shadow-lg z-50";
+            showToast("⚠️ 湿度长期偏低，麦麦卡皮了！请先喷水加湿至 80% 以上。");
+        }
+
+        function updateShedWipeState() {
+            if (!isStuckShed) return;
+            if (humidity >= HUMIDITY_WIPE_REQUIRED && !canWipeShed) {
+                canWipeShed = true;
+                geckoWrapper.classList.add('wipe-ready');
+                showToast("💧 湿度已达标！按住鼠标在守宫身上滑动，模拟棉签擦拭。");
+            }
+        }
+
+        function completeShed() {
+            isStuckShed = false;
+            canWipeShed = false;
+            shedSwipeDistance = 0;
+            lastWipeProgressToast = 0;
+            isWiping = false;
+            accelDays = 0;
+            geckoWrapper.classList.remove('stuck-shed', 'wipe-ready', 'wiping');
+            statusBanner.innerHTML = `<i class="fa-solid fa-moon text-blue-400 mr-1"></i> 夜间活跃期 (Fire Up!)`;
+            statusBanner.className = "absolute top-4 right-4 glass-panel px-4 py-2 rounded-full text-xs font-bold text-blue-300 shadow-lg z-50";
+            checkTime();
+            showToast("✨ 蜕皮成功！麦麦焕然一新，旧皮已完整脱落。");
+        }
+
+        // 棉签擦拭交互：在守宫身上滑动累计距离
+        function getWipePoint(e) {
+            const rect = geckoWrapper.getBoundingClientRect();
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        }
+
+        geckoWrapper.addEventListener('mousedown', (e) => {
+            if (!canWipeShed || !isStuckShed) return;
+            isWiping = true;
+            geckoWrapper.classList.add('wiping');
+            const p = getWipePoint(e);
+            lastWipeX = p.x;
+            lastWipeY = p.y;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isWiping || !canWipeShed) return;
+            const p = getWipePoint(e);
+            const dx = p.x - lastWipeX;
+            const dy = p.y - lastWipeY;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 1) {
+                shedSwipeDistance += dist;
+                lastWipeX = p.x;
+                lastWipeY = p.y;
+                const progress = Math.min(100, Math.floor((shedSwipeDistance / WIPE_DISTANCE_REQUIRED) * 100));
+                if (progress >= lastWipeProgressToast + 25 && progress < 100) {
+                    lastWipeProgressToast = Math.floor(progress / 25) * 25;
+                    showToast(`🧽 擦拭中… ${lastWipeProgressToast}%`);
+                }
+                if (shedSwipeDistance >= WIPE_DISTANCE_REQUIRED) {
+                    isWiping = false;
+                    completeShed();
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            isWiping = false;
+            geckoWrapper.classList.remove('wiping');
+        });
+
+        // 喷水：关门 → 玻璃雾 + 挂珠滑落 + 近垂直水痕（数秒后消失）；开门 → 仅约 1 秒细密水雾，无挂珠无水痕
+        function sprayWater() {
+            humidity = Math.min(100, humidity + 15);
+            const humEl = document.getElementById('humidity-val');
+            humEl.innerText = humidity + "%";
+            if (humidity >= HUMIDITY_WIPE_REQUIRED) humEl.classList.remove('text-red-400');
+            else if (humidity < HUMIDITY_SHED_TRIGGER) humEl.classList.add('text-red-400');
+            updateShedWipeState();
+
+            if (isLocked) {
+                fogOpacity = Math.min(0.88, fogOpacity + 0.48);
+                const dropCount = Math.floor(Math.random() * 12) + 14;
+                for (let i = 0; i < dropCount; i++) {
+                    const rx = Math.random() * condCanvas.width;
+                    const ry = Math.random() * condCanvas.height * 0.55;
+                    const r = Math.random() * 3.2 + 1.6;
+                    const isRunner = Math.random() > 0.5;
+                    droplets.push(new WaterDroplet(rx, ry, r, {
+                        isRunner,
+                        lifeMs: 4000 + Math.random() * 3800
+                    }));
+                }
+                showToast(isStuckShed && !canWipeShed
+                    ? "💦 加湿中… 继续喷水至 80% 以上方可擦拭蜕皮。"
+                    : "💦 玻璃起雾，水珠滑落留下水痕…");
+            } else {
+                clearGlassCondensation();
+                openMistOpacity = Math.min(0.38, openMistOpacity + 0.34);
+                showToast(isStuckShed && !canWipeShed
+                    ? "💦 加湿中… 继续喷水至 80% 以上方可擦拭蜕皮。"
+                    : "💦 细密水雾散开…（开门玻璃无挂珠）");
+            }
+        }
+
+        function toggleLight() {
+            isLightOn = !isLightOn;
+            const icon = document.getElementById('light-icon');
+            if(isLightOn) {
+                icon.className = "fa-solid fa-lightbulb text-2xl text-white drop-shadow-md";
+                bgLayer.style.filter = "brightness(1) contrast(1)";
+                showToast("💡 生态灯光已打开");
+            } else {
+                icon.className = "fa-regular fa-lightbulb text-2xl text-yellow-300";
+                bgLayer.style.filter = "brightness(0.35) contrast(1.15)";
+                showToast("🔌 灯光关闭，缸内进入暗夜模式");
+            }
+        }
+
+        function cleanTank() {
+            if(!checkLock()) return;
+            document.getElementById('poop-layer').innerHTML = '';
+            poopCount = 0;
+            showToast("✨ 粪便已铲除，更换新鲜水苔！");
+        }
+
+        function feed(type) {
+            document.getElementById('feed-menu').classList.add('hidden');
+            if(isStuckShed) { showToast("🦎 卡皮期间无法喂食，请先帮助麦麦完成蜕皮。"); return; }
+            if(satiety >= 100) { showToast("麦麦很饱，不想吃东西了 🙅"); return; }
+            
+            isEating = true; // 吃饭时锁死自主AI
+            
+            if(type === 'cricket') {
+                // 镊子和蟋蟀从天而降
+                let tweezers = document.createElement('div');
+                tweezers.className = 'tweezers-container flex flex-col items-center';
+                tweezers.innerHTML = `
+                    <div class="w-[5px] h-20 bg-slate-400 rounded-sm transform rotate-6 -mb-4 shadow-xl"></div>
+                    <div class="w-[5px] h-20 bg-slate-400 rounded-sm transform -rotate-6 -mb-5 -ml-3 shadow-xl"></div>
+                    <i class="fa-solid fa-bug text-zinc-900 text-xl transform rotate-45 animate-pulse"></i>
+                `;
+                tank.appendChild(tweezers);
+
+                // 守宫进入“瞄准抖臀”状态
+                setTimeout(() => {
+                    geckoWrapper.classList.add('wiggling');
+                }, 150);
+
+                // 爆冲捕食！
+                setTimeout(() => {
+                    moveGeckoTo(50, 52); // 精准爆冲至猎物坐标
+                }, 400);
+                
+                setTimeout(() => {
+                    tweezers.remove();
+                    geckoWrapper.classList.remove('wiggling');
+                    satiety = Math.min(100, satiety + 30);
+                    document.getElementById('satiety-val').innerText = satiety;
+                    showToast("⚡ 爆冲！麦麦成功猎杀蟋蟀！");
+                    
+                    // 排泄粪便 (长条深褐 + 白色端)
+                    poopCount++;
+                    let poop = document.createElement('div');
+                    poop.className = 'real-poop';
+                    poop.style.transform = `rotate(${Math.random() * 360}deg) translate(${Math.random()*15}px, ${Math.random()*8}px)`;
+                    document.getElementById('poop-layer').appendChild(poop);
+                    
+                    isEating = false;
+                }, 1000);
+            } 
+            else if(type === 'diet') {
+                // 精准定位到正中
+                moveGeckoTo(50, 48);
+
+                // 汤匙出场，绑定的果泥点在 (spoonX, spoonY)
+                let spoon = document.createElement('div');
+                spoon.className = 'absolute top-[32%] left-[50%] transform -translate-x-1/2 z-25 text-3xl';
+                spoon.innerHTML = `<div style="transform: rotate(-135deg);">🥄</div><div class="w-4 h-4 bg-amber-600 rounded-full absolute top-1.5 left-0.5 opacity-90 blur-[0.5px]"></div>`;
+                
+                setTimeout(() => {
+                    tank.appendChild(spoon);
+                    setTimeout(() => {
+                        startLicking(220, 20);
+                    }, 500);
+                }, 300);
+                
+                setTimeout(() => {
+                    if(spoon.parentNode) spoon.remove();
+                    satiety = Math.min(100, satiety + 20);
+                    document.getElementById('satiety-val').innerText = satiety;
+                    showToast("🍎 吧唧吧唧... 麦麦开心地舔食完果泥！");
+                    isEating = false;
+                }, 3200);
+            }
+        }
+
+        function changeView() {
+            currentView = (currentView + 1) % 3;
+            const views = ["正面视角", "侧面视角", "背面视角"];
+            document.getElementById('view-text').innerText = views[currentView];
+
+            if (currentView === 0) {
+                tankScene.style.transform = "rotateY(0deg) translateZ(0px)";
+                geckoWrapper.classList.remove("view-back");
+            } else if (currentView === 1) {
+                tankScene.style.transform = "rotateY(-58deg) translateZ(-24px)";
+                geckoWrapper.classList.remove("view-back");
+            } else {
+                tankScene.style.transform = "rotateY(-178deg) translateZ(-16px)";
+                geckoWrapper.classList.add("view-back");
+            }
+        }
+    </script>
+</body>
+</html>
